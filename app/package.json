@@ -1,0 +1,19 @@
+{
+  "name": "motor_stardelta_test",
+  "version": "1.0.0",
+  "description": "",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "diagnose": "node ../diagnostics/discover-network.js",
+    "check:plc": "node ../diagnostics/check-plc.js",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "nodes7": "^0.3.18"
+  }
+}

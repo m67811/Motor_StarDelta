@@ -1,0 +1,818 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a1e64">
+  <title>Управление двигателем</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: "Segoe UI", Arial, sans-serif;
+      color: #e7eef8; background: #09121e;
+      --blue: #0a1e64; --panel: #111e2d; --border: #2b3c50;
+      --muted: #adbed2; --green: #84e3ba; --red: #ffa4a9; --amber: #ffce89;
+      --mono: Consolas, "Courier New", monospace;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: radial-gradient(ellipse at 14% 0, #0a1e644a, transparent 590px), #09121e; }
+    main { width: min(1440px, 94%); margin: auto; display: grid; grid-template-columns: minmax(0, 1.48fr) minmax(0, 1fr); gap: 20px; padding-bottom: 32px; }
+    header, .page-title { grid-column: 1/-1; display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+    header { padding: 16px 0; border-bottom: 1px solid var(--border); }
+    .identity, .header-actions { display: flex; align-items: center; }
+    .identity { gap: 16px; font-weight: 600; font-size: 14px; color: #bfcde0; }
+    .brand { width: 118px; padding: 1px 7px; border-radius: 7px; background: #f2f6fb; }
+    .brand img { display: block; width: 100%; height: auto; }
+    .header-actions { gap: 4px; flex-wrap: wrap; }
+    button, .header-link { min-height: 42px; padding: 0 14px; border: 1px solid #405879; border-radius: 7px; color: #edf4ff; background: var(--blue); font: inherit; font-weight: 600; cursor: pointer; }
+    .header-actions > * { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-color: transparent; background: transparent; color: #c2d1e3; text-decoration: none; font-size: 14px; }
+    .header-actions svg { color: #8facd2; flex: none; }
+    .header-actions > :hover { background: #182940; color: white; }
+    :where(button, input, a, [tabindex]):focus-visible { outline: 2px solid #9bc6ff; outline-offset: 3px; }
+    button:disabled { cursor: not-allowed; }
+    .page-title { padding: 10px 0 3px; }
+    .eyebrow { color: #a1b5d0; font-size: 11px; font-weight: 650; letter-spacing: .13em; text-transform: uppercase; }
+    h1, h2, p { overflow-wrap: break-word; }
+    h1 { font-size: clamp(25px, 2.9vw, 43px); line-height: 1.12; font-weight: 620; letter-spacing: -.038em; margin: 6px 0 0; }
+    h2 { margin: 0; font-size: clamp(19px, 1.5vw, 23px); font-weight: 600; letter-spacing: -.023em; }
+    .card { min-width: 0; border: 1px solid var(--border); border-radius: 15px; background: var(--panel); padding: clamp(18px, 1.8vw, 28px); }
+    .card-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 17px; }
+    .motor-type, .plc-model, .state-value, .tag { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+    .motor-type, .plc-model { color: #97b2d3; font-size: 12px; }
+    .motor-type { font-size: 17px; }
+    .muted, footer { color: var(--muted); font-size: 14px; }
+    .connection { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; padding: 8px 12px; border: 1px solid #36475b; color: #d5dce7; background: #14202e; border-radius: 30px; font-size: 13px; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--red); }
+    .online { color: #b3f0d4; background: #112b27; border-color: #2a5549; }
+    .online .dot { background: var(--green); box-shadow: 0 0 0 3px #84e3ba19; }
+    .motor-area {
+      position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(140px,.8fr) minmax(0,1.4fr); align-items: center;
+      min-height: 208px; padding: 18px 22px 32px; border: 1px solid #2d4560; border-radius: 10px;
+      background: radial-gradient(ellipse at 68% 45%, #244565 0, transparent 69%), linear-gradient(120deg, #0d192c, #162c41);
+    }
+    .motor-area::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: radial-gradient(#c3d9f51f .7px, transparent 1px) 0 0 / 15px 15px; }
+    .state { container-type: inline-size; }
+    .state-label { margin: 7px 0; font-size: clamp(23px, 2.3vw, 35px); font-weight: 650; letter-spacing: -.04em; line-height: 1.12; }
+    .state-changeover .state-label { font-size: clamp(12px, 10cqi, 32px); }
+    .state-delta .state-label { font-size: clamp(14px, 12cqi, 35px); }
+    .state-value { font-size: 12px; color: #a6bad2; }
+    .state-star .state-label, .state-changeover .state-label { color: var(--amber); }
+    .state-delta .state-label { color: var(--green); }
+    .state-fault .state-label, .message.error { color: var(--red); }
+    .motor { position: relative; width: min(100%, 300px); justify-self: center; aspect-ratio: 3/2; filter: drop-shadow(0 9px 7px #060d1677); }
+    .motor img, .shaft-overlay { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .motor-caption { position: absolute; bottom: 12px; left: 22px; color: #b4c5d9; font-size: 12px; }
+    .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
+    .buttons button { min-height: 48px; font-size: 16px; border-radius: 8px; }
+    .buttons .start { background: #166249; border-color: #388c70; }
+    .buttons .stop { background: #8b353d; border-color: #b65660; }
+    .buttons button:disabled { background: #1c2939; border-color: #334255; color: #99abbe; }
+    .buttons button:hover:enabled, .panel-dialog button:hover:enabled { filter: brightness(1.17); }
+    .command-icon { margin-right: 9px; font-size: 12px; }
+    .message { min-height: 18px; margin: 10px 0 0; color: var(--muted); font-size: 13px; }
+    .details { display: flex; flex-direction: column; }
+    .cycle-meter { padding: 14px 16px; margin-bottom: 10px; border-radius: 9px; background: #18293c; }
+    #phase { color: #dce8fb; font-size: 16px; font-weight: 600; }
+    #timerText { margin: 5px 0 10px; color: #b6c8df; font-size: 13px; font-variant-numeric: tabular-nums; }
+    progress { display: block; width: 100%; height: 5px; appearance: none; overflow: hidden; border: 0; border-radius: 5px; background: #34475e; }
+    progress::-webkit-progress-bar { background: #34475e; }
+    progress::-webkit-progress-value { background: #80b6ff; }
+    progress::-moz-progress-bar { background: #80b6ff; }
+    .detail-row, .signal-name { display: flex; align-items: center; gap: 12px; }
+    .detail-row { flex: 1; min-height: 40px; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+    .detail-row:last-child { border-bottom: 0; }
+    .tag { color: #9bb1cd; background: #1b2d40; border-radius: 4px; padding: 3px 6px; font-size: 11px; }
+    .detail-value { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+    .detail-value::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    #eventLog { line-height: 1.85; max-height: 13rem; overflow: auto; }
+    #scanLog { border: 1px solid var(--border); }
+    #scanLog:empty { display: none; }
+    #addresses { overflow-wrap: anywhere; }
+    .scheme {
+      grid-column: 1/-1;
+      --control-wire: #80b6ff;
+      --power-wire: #e4b96e;
+      --earth-wire: #77dfad;
+    }
+    .scheme-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 18px; }
+    .scheme-heading h2 { margin-bottom: 0; }
+    .scheme-hint { margin: 8px 0 16px; }
+    .scheme { min-width: 0; }
+    .cabinet-scroll { overflow-x: auto; border: 1px solid #3b4d60; border-radius: 7px; scrollbar-color: #63778e #192432; }
+    .cabinet {
+      position: relative; min-width: 1040px; height: 602px; isolation: isolate;
+      background: radial-gradient(ellipse at top, #27394b, transparent 80%), repeating-linear-gradient(0deg, #182533 0 1px, #1b2938 1px 4px);
+    }
+    .mount-rail { position: absolute; left: 1.5%; right: 1.5%; height: 22px; top: 112px;
+      border-block: 3px ridge #84929c; box-shadow: 0 5px 7px #07111b;
+      background: repeating-linear-gradient(90deg,#536470 0 11px,#25323b 11px 21px,#536470 21px 28px); }
+    .mount-rail.power { top: 375px; }
+    .tier-label { position:absolute; top:9px; left:1.8%; margin:0; font:600 12px/1.3 system-ui; letter-spacing:.08em; text-transform:uppercase; color:#a9c4d8; }
+    .tier-label.power { top:283px; }
+    .wire-layer { position:absolute; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
+    .wire-label { fill:#b5c9d8; stroke:#1b2938; stroke-width:3; paint-order:stroke; text-anchor:middle; font:600 12px monospace; }
+    .wire { --wire-color:#6bbff4; }
+    .wire.power { --wire-color:#ffc36b; }
+    .wire.fault { --wire-color:#ff8992; }
+    .wire.earth { --wire-color:#79c78a; }
+    .wire.fixed { --wire-color:#a9baca; }
+    .wire path, .wire use { fill:none; stroke-linecap:round; stroke-linejoin:round; }
+    .wire.fixed path, .wire.earth path, .wire .conductor { stroke:var(--wire-color); stroke-width:3; opacity:.44; }
+    .wire[data-active="true"] .conductor { opacity:.98; }
+    .wire .pulse { display:none; }
+    .wire[data-active="true"] .pulse { display:block; stroke:#fff; stroke-width:3.4; stroke-dasharray:4 23; animation:signal-travel 1s linear infinite; }
+    @keyframes signal-travel { to { stroke-dashoffset:-27; } }
+    @media (prefers-reduced-motion:reduce) { .wire[data-active="true"] .pulse { animation:none; } }
+    .scheme-node {
+      position:absolute; left:var(--x); top:var(--y); transform:translateX(-50%);
+      width:14%; height:178px; padding:5px 7px; display:flex; flex-direction:column; align-items:center; justify-content:center;
+      text-align:center; gap:3px; border:1px solid #405566; border-bottom:3px solid #4a5964; border-radius:5px;
+      color:#edf3f9; background:#142536; box-shadow:0 4px 6px #0a141d; line-height:1.25; font-size:13px; font-weight:600;
+    }
+    .equipment-photo { width:102px; height:102px; flex:none; background:url('/assets/stand-equipment.webp') var(--sprite) / 300% 300% no-repeat; }
+    .equipment-photo.motor-thumbnail { object-fit: contain; background: none; }
+    .scheme-node small { color:#aebed0; font-weight:400; font-size:11px; }
+    .scheme-point {
+      position:absolute; right:4px; top:4px; display:grid; place-items:center;
+      width:24px; height:24px; min-height:0; padding:0; border:1px solid #55728a; border-radius:50%;
+      background:#182c40; color:#b2c7de; font-size:13px; line-height:1;
+    }
+    .scheme-point:is(:hover, :focus-visible, [aria-expanded="true"]) { border-color:#8ac6fa; background:#233e56; color:#fff; }
+    .scheme-node[data-active="true"] { border-bottom-color:#71ddb1; }
+    .scheme-node[data-active="true"] [data-scheme-value] { color:#82e9bf; }
+    .scheme-node[data-scheme-signal="fault"][data-active="true"] { border-bottom-color:#ff8992; }
+    .scheme-node[data-scheme-signal="fault"][data-active="true"] [data-scheme-value] { color:#ff8992; }
+    .interlock { height:42px; width:28%; border:1px solid #576571; padding-right:29px; }
+    .interlock small { display:none; }
+    .cabinet-key { display:flex; flex-wrap:wrap; gap:6px 18px; margin:10px 0; color:#c7d9e9; font-size:12px; }
+    .cabinet-key span::before { content:''; display:inline-block; width:19px; height:3px; margin:0 6px 3px 0; background:var(--key); }
+    .scheme-windings { display:flex; gap:8px; margin-top:10px; }
+    .swipe-hint { display:none; }
+    @media (max-width:1150px) { .swipe-hint { display:inline; } }
+    .winding { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; padding: 8px; border: 1px solid #405670; border-radius: 5px; color: var(--muted); font-size: 12px; }
+    .winding-graphic { position: relative; display: block; flex: 0 0 33px; height: 30px; }
+    .winding-graphic i { position: absolute; display: block; height: 2px; background: currentColor; transform-origin: left center; }
+    .winding-graphic.star i { left: 16px; top: 16px; width: 14px; }
+    .winding-graphic.star i:nth-child(1) { transform: rotate(-90deg); }
+    .winding-graphic.star i:nth-child(2) { transform: rotate(30deg); }
+    .winding-graphic.star i:nth-child(3) { transform: rotate(150deg); }
+    .winding-graphic.delta i { width: 26px; }
+    .winding-graphic.delta i:nth-child(1) { left: 16px; top: 3px; transform: rotate(60deg); }
+    .winding-graphic.delta i:nth-child(2) { left: 16px; top: 3px; transform: rotate(120deg); }
+    .winding-graphic.delta i:nth-child(3) { left: 3px; top: 25.5px; }
+    .winding[data-active="true"] { border-color: var(--green); color: var(--green); background: #17342f; }
+    .scheme-sources { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 14px 0 0; }
+    .scheme-sources a { color: #a9caff; }
+    .scheme-tooltip {
+      position: fixed;
+      z-index: 5;
+      width: max-content;
+      max-width: min(360px, calc(100% - 24px));
+      padding: 12px 14px;
+      border: 1px solid rgba(147, 184, 236, .38);
+      border-radius: 10px;
+      background: rgba(12, 25, 43, .82);
+      -webkit-backdrop-filter: blur(14px);
+      backdrop-filter: blur(14px);
+      box-shadow: 0 12px 32px rgba(5, 10, 20, .42);
+      color: #e8eef8;
+      font-size: 14px;
+      line-height: 1.45;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transform: translateY(6px);
+      transition: opacity 240ms ease, transform 240ms ease, visibility 0s linear 240ms;
+    }
+    .scheme-tooltip.is-visible { opacity: 1; visibility: visible; pointer-events: auto; transform: translateY(0); transition-delay: 0s; }
+    .scheme-tooltip strong { display: block; margin-bottom: 5px; color: #a9caff; }
+    @media (prefers-reduced-motion: reduce) { .scheme-tooltip { transition: none; transform: none; } }
+    footer { grid-column: 1/-1; font-size: 12px; }
+    .panel-dialog {
+      width: min(600px, calc(100% - 28px));
+      max-height: 85vh;
+      overflow: auto;
+      padding: 22px;
+      border: 1px solid #40516d;
+      border-radius: 10px;
+      background: var(--panel);
+      color: inherit;
+      line-height: 1.6;
+    }
+    .dialog-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+    .dialog-heading h2, .dialog-heading form { margin: 0; }
+    dialog::backdrop { background: #050a14cc; }
+    .scheme-hint { line-height: 1.55; }
+    .cabinet-key { margin-bottom: 16px; }
+    .scheme-sources a { text-underline-offset: 3px; }
+    .panel-dialog { border-radius: 14px; box-shadow: 0 20px 80px #02060cc4; }
+    .dialog-heading { align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 14px; }
+    .dialog-close { background: #203148; font-size: 13px; }
+    dialog::backdrop { backdrop-filter: blur(4px); }
+    @media (max-width: 1000px) {
+      .identity > span { display: none; }
+      .header-actions > * { padding-inline: 9px; }
+      .motor-area { padding-inline: 15px; }
+    }
+    @media (max-width: 800px) {
+      main { width: calc(100% - 28px); grid-template-columns: minmax(0,1fr); gap: 14px; }
+      header { flex-wrap: wrap; gap: 10px; }
+      .identity > span { display: inline; }
+      .header-actions { width: 100%; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px; }
+      .header-actions > * { justify-content: flex-start; text-align: left; font-size: 13px; padding: 0 8px; border: 1px solid #29394c; }
+      .detail-row { min-height: 42px; }
+    }
+    @media (max-width: 520px) {
+      .brand { width: 100px; }
+      .page-title { align-items: flex-start; flex-direction: column; gap: 9px; }
+      .motor-area { grid-template-columns: minmax(0, .85fr) minmax(0, 1fr); min-height: 162px; padding: 12px 10px 35px; }
+      .state-label { font-size: clamp(16px, 4.5vw, 23px); }
+      .motor-caption { left: 10px; }
+      .card { padding: 15px; }
+      .header-actions > * { line-height: 1.2; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="identity"><div class="brand"><img src="/logo/MISIS_logoblock_filials_almalyk_RGB.svg" alt="Филиал НИТУ МИСИС в Алмалыке" width="1268" height="555"></div><span>Учебный стенд</span></div>
+      <nav class="header-actions" aria-label="Разделы панели">
+        <a class="header-link" href="/student-helper.html" target="_blank" rel="noopener">Помощник студента</a>
+        <button type="button" data-open-dialog="guide" aria-haspopup="dialog"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5C7 4.5 9 5 12 7c3-2 5-2.5 8-1.5V18c-3-1-5-.5-8 1.5-3-2-5-2.5-8-1.5z M12 7v12"/></svg>Описание работы</button>
+        <button type="button" data-open-dialog="connectionSettings" aria-haspopup="dialog"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h7m4 0h7M3 17h11m4 0h3 M10 4v6m6 4v6"/></svg>Настройка подключения</button>
+        <button type="button" data-open-dialog="stateJournal" aria-haspopup="dialog"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11a8 8 0 1 1 2 6 M3 4v6h6 M12 7v5l3 2"/></svg>Журнал состояний</button>
+        <a class="header-link" href="#wiring"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6v5H9z M3 16h6v5H3z M15 16h6v5h-6z M12 8v4M6 16v-4h12v4"/></svg>Схема стенда</a>
+      </nav>
+    </header>
+    <div class="page-title">
+      <div><div class="eyebrow">Управление двигателем</div><h1>Пуск «звезда – треугольник»</h1></div>
+      <span id="connection" class="connection offline"><span class="dot"></span><span id="connectionText">Нет связи</span></span>
+    </div>
+
+    <dialog id="guide" class="panel-dialog" aria-labelledby="guideTitle">
+      <div class="dialog-heading">
+        <h2 id="guideTitle">Пуск двигателя «звезда – треугольник»</h2>
+        <form method="dialog"><button class="dialog-close">Закрыть</button></form>
+      </div>
+      <p>Пуск «звезда – треугольник» применяют для уменьшения тока при запуске трёхфазного асинхронного двигателя. При прямом включении неподвижного двигателя пусковой ток может быть значительно выше рабочего.</p>
+      <h3>Соединение обмоток</h3>
+      <p><strong>Звезда (Y).</strong> По одному концу трёх обмоток соединяют в общую точку. Напряжение на каждой обмотке в √3 раза меньше линейного напряжения сети: при 400 В оно составляет примерно 230 В. Это уменьшает пусковой ток и вращающий момент.</p>
+      <p><strong>Треугольник (Δ).</strong> Обмотки соединяют последовательно в замкнутый контур, а к их соединениям подводят три фазы. Каждая обмотка получает линейное напряжение сети. Двигатель работает в номинальном режиме, если рассчитан на такое соединение и напряжение.</p>
+      <p>Для одного двигателя при одинаковом напряжении сети пусковой ток из сети и пусковой момент при соединении звездой составляют приблизительно треть значений при прямом пуске треугольником. Поэтому такой пуск применяют при нагрузках, которым не нужен большой момент в начале разгона.</p>
+      <h3>Последовательность в нашей симуляции</h3>
+      <ol>
+        <li><strong>Пуск:</strong> включаются главный контактор и контактор звезды; запускается таймер.</li>
+        <li><strong>Звезда:</strong> двигатель разгоняется в течение 10 секунд. На экране показано время, считанное из ПЛК.</li>
+        <li><strong>Переключение:</strong> контактор звезды отключается. После паузы 300 мс включается контактор треугольника.</li>
+        <li><strong>Треугольник:</strong> двигатель продолжает работать до команды «Стоп» или аварии.</li>
+      </ol>
+      <p>Пауза нужна, чтобы контактор звезды успел разомкнуться до включения контактора треугольника. Контакторы звезды и треугольника не должны включаться одновременно.</p>
+      <h3>Как читать панель</h3>
+      <p>Состояние показывает этап работы. Шкала показывает прошедшее время таймера звезды; индикаторы отражают команды контакторам и сигнал аварии из DB1. Журнал содержит изменения, замеченные страницей с момента её открытия. Из-за интервала опроса 500 мс пауза 300 мс может не появиться в журнале.</p>
+      <p>Значения 10 секунд и 300 мс заданы в этом учебном проекте. Для реального двигателя время разгона и параметры защиты подбирают по двигателю, нагрузке и оборудованию. Двигатель должен иметь шесть доступных выводов и допускать работу треугольником при напряжении сети.</p>
+      <p><a href="https://library.e.abb.com/public/561a28a17753c444c125714f00360967/1SDC010001D0204.pdf" style="color:#93c5fd">Источник: ABB, раздел о пуске двигателей</a></p>
+    </dialog>
+
+    <section class="card status-card" aria-label="Состояние двигателя">
+      <div class="card-heading"><h2>Электродвигатель M1</h2><span class="motor-type">3~</span></div>
+      <div class="motor-area">
+        <div id="stateCard" class="state state-stop">
+          <div class="eyebrow">Состояние</div>
+          <p id="stateLabel" class="state-label">Нет данных</p>
+          <div id="stateValue" class="state-value">MotorState: –</div>
+        </div>
+        <div class="motor" aria-hidden="true">
+          <img src="/assets/motor-m1.webp" width="900" height="600" alt="">
+          <svg class="shaft-overlay" viewBox="0 0 900 600" focusable="false">
+            <!-- Проекция метки на торец вала в координатах изображения. -->
+            <g transform="translate(772 371) rotate(10) scale(.60 1)">
+              <g id="rotor">
+                <path d="M-6 -63 H6 L5 -19 H-5 Z" fill="#f7b842" stroke="#4d3824" stroke-width="2"/>
+              </g>
+            </g>
+          </svg>
+        </div>
+        <span id="motorCaption" class="motor-caption">Ожидание данных от ПЛК</span>
+      </div>
+      <div class="buttons">
+        <button id="startButton" class="start" type="button" disabled><span class="command-icon" aria-hidden="true">▶</span>Пуск</button>
+        <button id="stopButton" class="stop" type="button" disabled><span class="command-icon" aria-hidden="true">■</span>Стоп</button>
+      </div>
+      <p id="message" class="message" role="status" aria-live="polite">Подключаемся к ПЛК…</p>
+    </section>
+
+    <section class="card details" aria-label="Параметры цикла">
+      <div class="card-heading"><h2>Ход работы</h2></div>
+      <div class="cycle-meter">
+      <div id="phase" class="muted">Ожидание данных</div>
+      <p id="timerText">Таймер звезды: –</p>
+      <progress id="timerProgress" aria-labelledby="timerText" max="10000" value="0"></progress>
+      </div>
+      <div class="detail-row"><span class="signal-name"><span class="tag">KM1</span>Главный контактор</span><span id="kmMain" class="detail-value">–</span></div>
+      <div class="detail-row"><span class="signal-name"><span class="tag">KM2</span>Звезда</span><span id="kmStar" class="detail-value">–</span></div>
+      <div class="detail-row"><span class="signal-name"><span class="tag">KM3</span>Треугольник</span><span id="kmDelta" class="detail-value">–</span></div>
+      <div class="detail-row"><span class="signal-name"><span class="tag">DB1</span>Авария</span><span id="fault" class="detail-value">–</span></div>
+    </section>
+    <dialog id="stateJournal" class="panel-dialog" aria-labelledby="journalTitle">
+      <div class="dialog-heading">
+        <h2 id="journalTitle">Журнал состояний</h2>
+        <form method="dialog"><button class="dialog-close">Закрыть</button></form>
+      </div>
+      <p class="muted">События с момента открытия страницы</p>
+      <div id="eventLog" class="muted" aria-live="polite">Ожидание данных</div>
+    </dialog>
+
+    <dialog id="connectionSettings" class="panel-dialog" aria-labelledby="settingsTitle">
+      <div class="dialog-heading">
+        <h2 id="settingsTitle">Настройка подключения</h2>
+        <form method="dialog"><button class="dialog-close">Закрыть</button></form>
+      </div>
+      <p class="muted">Адреса этого компьютера:</p>
+      <div id="addresses" class="muted">Загрузка…</div>
+      <p class="muted">Поиск проверяет порт 102 и поочерёдно читает DB1 у найденных устройств. Команды не записываются.</p>
+      <button id="scan" class="start" type="button">Найти адреса</button>
+      <pre id="scanLog" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;padding:12px;background:#0b1220;border-radius:12px;color:#cbd5e1;font-size:12px;line-height:1.5"></pre>
+      <div id="candidates"></div>
+      <p><label for="plcHost">IP виртуальной машины / NetToPLCSim</label></p>
+      <input id="plcHost" inputmode="decimal" placeholder="192.168.0.106" style="width:100%;padding:14px;border-radius:12px;border:1px solid #64748b;font-size:16px">
+      <button id="saveHost" class="start" type="button" style="width:100%;margin-top:12px">Проверить и сохранить</button>
+      <p id="setupMessage" class="message" role="status" aria-live="polite"></p>
+    </dialog>
+    <section id="wiring" class="card scheme" aria-labelledby="wiringTitle">
+      <div class="scheme-heading">
+        <h2 id="wiringTitle">Схема стенда</h2>
+        <span class="plc-model">SIMATIC S7-1200 · CPU 1212C</span>
+      </div>
+      <p class="muted scheme-hint">Наведите курсор на значок «?» или нажмите на него, чтобы открыть подсказку. Импульсы показывают активные цепи по данным DB1. <span class="swipe-hint">Прокручивайте схему по горизонтали.</span></p>
+      <div class="cabinet-key" aria-label="Цвета линий">
+        <span style="--key:#6bbff4">Команда ПЛК</span><span style="--key:#ffc36b">Силовая ветвь</span>
+        <span style="--key:#ff8992">Сигнал аварии</span><span style="--key:#79c78a">Защитный проводник PE</span>
+      </div>
+      <div class="cabinet-scroll" tabindex="0" role="region" aria-label="Интерактивная схема шкафа">
+        <div class="cabinet">
+          <div class="mount-rail"></div><div class="mount-rail power"></div>
+          <h3 class="tier-label">Управление · 24 В DC</h3><h3 class="tier-label power">Пускатель · 3 фазы</h3>
+          <svg class="wire-layer" viewBox="0 0 1200 602" preserveAspectRatio="none" aria-hidden="true">
+            <g class="wire fixed"><path id="wire-supply" d="M184 156 H266"/></g>
+            <g class="wire control" data-flow="command"><defs><path id="wire-cpu-relay" d="M434 156 H516"/></defs><use href="#wire-cpu-relay" class="conductor"/><use href="#wire-cpu-relay" class="pulse"/></g>
+            <g class="wire fixed"><path id="wire-permit" d="M766 156 H684"/></g>
+            <g class="wire earth"><path id="wire-pe" d="M1100 216 V315"/></g>
+            <g class="wire fault" data-flow="fault"><defs><path id="wire-fr-return" d="M300 315 V253 H350 V216"/></defs><use href="#wire-fr-return" class="conductor"/><use href="#wire-fr-return" class="pulse"/></g>
+            <g class="wire control" data-flow="kmMain"><defs><path id="wire-ka-main" d="M570 216 V251 H500 V315"/></defs><use href="#wire-ka-main" class="conductor"/><use href="#wire-ka-main" class="pulse"/></g>
+            <g class="wire control" data-flow="kmStar"><defs><path id="wire-ka-star" d="M600 216 V270 H700 V315"/></defs><use href="#wire-ka-star" class="conductor"/><use href="#wire-ka-star" class="pulse"/></g>
+            <g class="wire control" data-flow="kmDelta"><defs><path id="wire-ka-delta" d="M630 216 V241 H900 V315"/></defs><use href="#wire-ka-delta" class="conductor"/><use href="#wire-ka-delta" class="pulse"/></g>
+            <g class="wire power" data-flow="power"><defs><path id="wire-supply-fr" d="M184 407 H216"/></defs><use href="#wire-supply-fr" class="conductor"/><use href="#wire-supply-fr" class="pulse"/></g>
+            <g class="wire power" data-flow="power"><defs><path id="wire-fr-main" d="M384 407 H416"/></defs><use href="#wire-fr-main" class="conductor"/><use href="#wire-fr-main" class="pulse"/></g>
+            <g class="wire power" data-flow="power"><defs><path id="wire-motor-main" d="M500 493 V544 H1135 V493"/></defs><use href="#wire-motor-main" class="conductor"/><use href="#wire-motor-main" class="pulse"/></g>
+            <g class="wire power" data-flow="starPower"><defs><path id="wire-motor-star" d="M700 493 V527 H1100 V493"/></defs><use href="#wire-motor-star" class="conductor"/><use href="#wire-motor-star" class="pulse"/></g>
+            <g class="wire power" data-flow="deltaPower"><defs><path id="wire-motor-delta" d="M900 493 V510 H1065 V493"/></defs><use href="#wire-motor-delta" class="conductor"/><use href="#wire-motor-delta" class="pulse"/></g>
+            <g class="wire-label">
+              <text x="225" y="148">24 V</text><text x="475" y="148">DQ</text>
+              <text x="535" y="243">KM1</text><text x="650" y="262">KM2</text><text x="765" y="233">KM3</text>
+              <text x="1116" y="264">PE</text>
+            </g>
+          </svg>
+          <div class="scheme-node" style="--x:8.33333%; --y:38px; --sprite:0% 0%">
+            <span class="equipment-photo" aria-hidden="true"></span><strong class="scheme-name">PS1 · Блок питания</strong><small>24 В DC</small>
+            <button class="scheme-point" type="button" aria-expanded="false">?</button>
+            <span class="scheme-note" hidden>Питает ПЛК и цепи управления. Защиту и допустимую нагрузку цепи 24 В выбирают по оборудованию.</span>
+          </div>
+          <div class="scheme-node" style="--x:70.83333%; --y:38px; --sprite:50% 0%">
+            <span class="equipment-photo" aria-hidden="true"></span><strong class="scheme-name">SB0 · Аварийный останов</strong><small>Отдельная цепь безопасности</small>
+            <button class="scheme-point" type="button" aria-expanded="false">?</button>
+            <span class="scheme-note" hidden>На реальном стенде кнопка аварийного останова действует через отдельную цепь безопасности, например через реле безопасности. Эта цепь снимает разрешение на включение контакторов независимо от веб-панели. Её исполнение выбирают по оценке риска.</span>
+          </div>
+          <div class="scheme-node" data-scheme-signal="connected" style="--x:29.16667%; --y:38px; --sprite:100% 0%">
+            <span class="equipment-photo" aria-hidden="true"></span><strong class="scheme-name">CPU 1212C DC/DC/DC</strong><small>8 DI · 6 DQ · 2 AI</small><small data-scheme-value>Нет данных от ПЛК</small>
+            <button class="scheme-point" type="button" aria-expanded="false">?</button>
+            <span class="scheme-note" hidden>Модель с питанием 24 В DC, дискретными входами 24 В DC и транзисторными выходами 24 В DC. Веб-панель обращается к DB1 через сервер Node.js и NetToPLCSim. Адреса DB1 обозначают данные программы. Назначение физических входов и выходов задаётся в TIA Portal для конкретного шкафа.</span>
+          </div>
+          <div class="scheme-node" style="--x:50.00000%; --y:38px; --sprite:0% 50%">
+            <span class="equipment-photo" aria-hidden="true"></span><strong class="scheme-name">KA · Промежуточные реле</strong><small>Интерфейс между ПЛК и контакторами</small>
+            <button class="scheme-point" type="button" aria-expanded="false">?</button>
+            <span class="scheme-note" hidden>В показанном варианте выходы ПЛК управляют промежуточными реле, а реле коммутируют катушки KM. Напряжение катушек, нагрузку на выходы и подавление выбросов выбирают по документации. Разрешение от цепи безопасности входит в цепь катушек.</span>
+          </div>
+          <div class="scheme-node" style="--x:8.33333%; --y:315px; --sprite:50% 50%">
+            <span class="equipment-photo" aria-hidden="true"></span><strong class="scheme-name">QF1 · Защита ввода</strong><small>L1 / L2 / L3</small>
+            <button class="scheme-point" type="button" aria-expanded="false">?</button>
+            <span class="scheme-note" hidden>Трёхфазное питание двигателя поступает через аппарат защиты от короткого замыкания. Конкретный автомат и его сочетание с контакторами и защитой от перегрузки подбирают по оборудованию.</span>
+          </div>
+          <div class="scheme-node" data-scheme-signal="fault" style="--x:25.00000%; --y:315px; --sprite:100% 50%">
+            <span class="equipment-photo" aria-hidden="true"></span><strong class="scheme-name">FR1 · Защита от перегрузки</strong><small data-scheme-value>Сигнал аварии неизвестен</small>
+            <button class="scheme-point" type="button" aria-expanded="false">?</button>
+            <span class="scheme-note" hidden>Реле перегрузки контролирует ток двигателя. Место установки FR1 зависит от схемы пускателя. Сигнальный контакт сообщает ПЛК о срабатывании. Здесь отображается FaultActive (DB1.DBX2.3), общий сигнал аварии симуляции.</span>
+          </div>
+          <div class="scheme-node" data-scheme-signal="kmMain" style="--x:41.66667%; --y:315px; --sprite:0% 100%">
+            <span class="equipment-photo" aria-hidden="true"></span><strong class="scheme-name">KM1 · Главный</strong><small data-scheme-value>Нет данных</small>
+            <button class="scheme-point" type="button" aria-expanded="false">?</button>
+            <span class="scheme-note" hidden>Подаёт питание на пускатель во время разгона и работы. Команда в симуляции: KM_Main, DB1.DBX2.0.</span>
+          </div>
+          <div class="scheme-node" data-scheme-signal="kmStar" style="--x:58.33333%; --y:315px; --sprite:0% 100%">
+            <span class="equipment-photo" aria-hidden="true"></span><strong class="scheme-name">KM2 · Звезда</strong><small data-scheme-value>Нет данных</small>
+            <button class="scheme-point" type="button" aria-expanded="false">?</button>
+            <span class="scheme-note" hidden>На время разгона соединяет три конца обмоток U2, V2 и W2 в общую точку. Команда в симуляции: KM_Star, DB1.DBX2.1.</span>
+          </div>
+          <div class="scheme-node" data-scheme-signal="kmDelta" style="--x:75.00000%; --y:315px; --sprite:0% 100%">
+            <span class="equipment-photo" aria-hidden="true"></span><strong class="scheme-name">KM3 · Треугольник</strong><small data-scheme-value>Нет данных</small>
+            <button class="scheme-point" type="button" aria-expanded="false">?</button>
+            <span class="scheme-note" hidden>После паузы соединяет обмотки в замкнутый контур для работы двигателя. Команда в симуляции: KM_Delta, DB1.DBX2.2.</span>
+          </div>
+          <div class="scheme-node interlock" style="--x:66.66667%; --y:560px">
+            <strong class="scheme-name">Блокировка KM2 ↔ KM3</strong><small>Электрическая и механическая</small>
+            <button class="scheme-point" type="button" aria-expanded="false">?</button>
+            <span class="scheme-note" hidden>Электрическая блокировка разрывает цепь катушки противоположного контактора через его вспомогательный контакт. Механическая блокировка дополнительно препятствует одновременному замыканию. В симуляции ПЛК выдерживает паузу 300 мс между командами.</span>
+          </div>
+          <div class="scheme-node" style="--x:91.66667%; --y:315px; --sprite:50% 100%">
+            <img class="equipment-photo motor-thumbnail" src="/assets/motor-m1.webp" width="102" height="102" alt=""><strong class="scheme-name">M1 · Асинхронный двигатель 3~</strong><small>U1 / V1 / W1 · U2 / V2 / W2</small>
+            <button class="scheme-point" type="button" aria-expanded="false">?</button>
+            <span class="scheme-note" hidden>Для такого пуска нужны шесть доступных выводов обмоток и двигатель, рассчитанный на работу в треугольнике при линейном напряжении сети. Тип соединения меняют контакторы силовой цепи.</span>
+          </div>
+          <div class="scheme-node" style="--x:91.66667%; --y:38px; --sprite:100% 100%">
+            <span class="equipment-photo" aria-hidden="true"></span><strong class="scheme-name">PE → корпус M1</strong><small>Защитное заземление</small>
+            <button class="scheme-point" type="button" aria-expanded="false">?</button>
+            <span class="scheme-note" hidden>Защитный проводник подключают к корпусу двигателя. Цепь PE проходит отдельно от коммутируемых фаз.</span>
+          </div>
+        </div>
+      </div>
+      <div class="scheme-windings" aria-label="Режим соединения обмоток по командам ПЛК">
+            <div class="winding" data-scheme-signal="kmStar"><span class="winding-graphic star" aria-hidden="true"><i></i><i></i><i></i></span>Звезда</div>
+            <div class="winding" data-scheme-signal="kmDelta"><span class="winding-graphic delta" aria-hidden="true"><i></i><i></i><i></i></span>Треугольник</div>
+          </div>
+      <p class="muted scheme-sources">
+        <a href="https://mall.industry.siemens.com/mall/en/gb/Catalog/Product/6ES72121AE400XB0" target="_blank" rel="noopener noreferrer">Siemens · CPU 1212C</a>
+        <a href="https://productinfo.se.com/tesysgigainstallationguide/tesys-giga-series-giga-contactors-and-giga-thermal-overload-relays-installation-guide/English/TeSys%E2%84%A2%20Giga%20Series%20Giga%20Contactors%20and%20Giga%20Thermal%20Overload%20Relays%20Installation%20Guide_0000447511.xml/%24/PanGu_PowerWiringDiagramfortheTwoMotorRotations_StarDeltaCPT_0000506866" target="_blank" rel="noopener noreferrer">Schneider Electric · силовые схемы пускателя</a>
+      </p>
+      <div id="schemeTip" class="scheme-tooltip" role="tooltip" aria-hidden="true">
+        <strong id="schemeTipTitle"></strong><span id="schemeTipText"></span>
+      </div>
+    </section>
+    <footer>Состояние обновляется автоматически</footer>
+  </main>
+
+  <script>
+    for (const button of document.querySelectorAll('[data-open-dialog]')) {
+      button.addEventListener('click', () => {
+        document.getElementById(button.dataset.openDialog).showModal();
+      });
+    }
+    // Фронтальные виды оборудования учебного шкафа.
+    const schemeTip = document.getElementById('schemeTip');
+    const schemeTipTitle = document.getElementById('schemeTipTitle');
+    const schemeTipText = document.getElementById('schemeTipText');
+    const schemeSignals = document.querySelectorAll('[data-scheme-signal]');
+    let tipTrigger = null;
+    let tipPinned = false;
+    let tipCloseTimer;
+
+    function positionSchemeTip() {
+      if (!tipTrigger) return;
+      const bounds = tipTrigger.getBoundingClientRect();
+      const margin = 8;
+      const left = Math.max(margin, Math.min(bounds.right - schemeTip.offsetWidth, innerWidth - schemeTip.offsetWidth - margin));
+      const below = bounds.bottom + margin;
+      const above = bounds.top - schemeTip.offsetHeight - margin;
+      const top = below + schemeTip.offsetHeight <= innerHeight || above < margin
+        ? Math.max(margin, Math.min(below, innerHeight - schemeTip.offsetHeight - margin))
+        : above;
+      schemeTip.style.left = `${left}px`;
+      schemeTip.style.top = `${top}px`;
+    }
+
+    function hideSchemeTip() {
+      clearTimeout(tipCloseTimer);
+      if (tipTrigger) {
+        tipTrigger.setAttribute('aria-expanded', 'false');
+        tipTrigger.removeAttribute('aria-describedby');
+      }
+      schemeTip.classList.remove('is-visible');
+      schemeTip.setAttribute('aria-hidden', 'true');
+      tipTrigger = null;
+      tipPinned = false;
+    }
+
+    function showSchemeTip(trigger) {
+      clearTimeout(tipCloseTimer);
+      if (tipTrigger === trigger) return;
+      hideSchemeTip();
+      tipTrigger = trigger;
+      const node = trigger.closest('.scheme-node');
+      schemeTipTitle.textContent = node.querySelector('.scheme-name').textContent;
+      schemeTipText.textContent = node.querySelector('.scheme-note').textContent;
+      trigger.setAttribute('aria-expanded', 'true');
+      trigger.setAttribute('aria-describedby', 'schemeTipText');
+      positionSchemeTip();
+      schemeTip.setAttribute('aria-hidden', 'false');
+      schemeTip.classList.add('is-visible');
+    }
+
+    function scheduleSchemeTipClose(trigger) {
+      clearTimeout(tipCloseTimer);
+      tipCloseTimer = setTimeout(() => {
+        if (tipTrigger === trigger && !tipPinned && !trigger.matches(':focus-visible')) hideSchemeTip();
+      }, 180);
+    }
+
+    for (const trigger of document.querySelectorAll('.scheme-point')) {
+      const name = trigger.closest('.scheme-node').querySelector('.scheme-name').textContent;
+      trigger.setAttribute('aria-label', `Подсказка – ${name}`);
+      trigger.addEventListener('pointerenter', (event) => {
+        if (event.pointerType === 'mouse') showSchemeTip(trigger);
+      });
+      trigger.addEventListener('pointerleave', () => scheduleSchemeTipClose(trigger));
+      trigger.addEventListener('focus', () => showSchemeTip(trigger));
+      trigger.addEventListener('blur', () => {
+        if (tipTrigger === trigger && !tipPinned) hideSchemeTip();
+      });
+      trigger.addEventListener('click', () => {
+        if (tipTrigger === trigger && tipPinned) {
+          hideSchemeTip();
+          return;
+        }
+        showSchemeTip(trigger);
+        tipPinned = true;
+      });
+    }
+
+    schemeTip.addEventListener('pointerenter', () => clearTimeout(tipCloseTimer));
+    schemeTip.addEventListener('pointerleave', () => {
+      if (tipTrigger) scheduleSchemeTipClose(tipTrigger);
+    });
+    document.addEventListener('pointerdown', (event) => {
+      if (tipTrigger && !tipTrigger.contains(event.target) && !schemeTip.contains(event.target)) hideSchemeTip();
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && tipTrigger) hideSchemeTip();
+    });
+    addEventListener('resize', positionSchemeTip);
+    addEventListener('scroll', () => {
+      if (!tipTrigger) return;
+      const bounds = tipTrigger.getBoundingClientRect();
+      if (bounds.bottom <= 0 || bounds.top >= innerHeight) hideSchemeTip();
+      else positionSchemeTip();
+    }, { passive: true });
+
+    const routes = document.querySelectorAll('[data-flow]');
+    const cabinetScroll = document.querySelector('.cabinet-scroll');
+    cabinetScroll.addEventListener('scroll', () => {
+      if (!tipTrigger) return;
+      const trigger = tipTrigger.getBoundingClientRect();
+      const panel = cabinetScroll.getBoundingClientRect();
+      if (trigger.right <= panel.left || trigger.left >= panel.right) hideSchemeTip();
+      else positionSchemeTip();
+    }, { passive: true });
+
+    function renderScheme(status) {
+      const online = status?.connected === true;
+      const main = online && status.kmMain === true;
+      const star = online && status.kmStar === true;
+      const delta = online && status.kmDelta === true;
+      const power = main && status.fault === false && star !== delta;
+      const signals = {
+        command: main || star || delta, kmMain: main, kmStar: star, kmDelta: delta,
+        power, starPower: power && star, deltaPower: power && delta,
+        fault: online && status.fault === true
+      };
+      for (const route of routes) route.dataset.active = String(signals[route.dataset.flow]);
+
+      for (const node of schemeSignals) {
+        const signal = node.dataset.schemeSignal;
+        const value = status?.connected ? status[signal] : undefined;
+        node.dataset.active = String(value === true);
+        const label = node.querySelector('[data-scheme-value]');
+        if (!label) continue;
+        if (signal === 'connected') label.textContent = value ? 'Связь с ПЛК есть' : 'Нет данных от ПЛК';
+        else if (typeof value !== 'boolean') label.textContent = 'Нет данных';
+        else if (signal === 'fault') label.textContent = value ? 'Авария ПЛК' : 'Сигнала аварии нет';
+        else label.textContent = value ? 'Команда активна' : 'Команда снята';
+      }
+    }
+    const connection = document.getElementById('connection');
+    const connectionText = document.getElementById('connectionText');
+    const stateCard = document.getElementById('stateCard');
+    const stateLabel = document.getElementById('stateLabel');
+    const stateValue = document.getElementById('stateValue');
+    const startButton = document.getElementById('startButton');
+    const stopButton = document.getElementById('stopButton');
+    const motorCaption = document.getElementById('motorCaption');
+    const rotor = document.getElementById('rotor');
+    const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    let targetSpeed = 0;
+    let rotorSpeed = 0;
+    let rotorAngle = 0;
+    let frameId = 0;
+    let lastFrameTime = null;
+
+    function animateRotor(timestamp) {
+      frameId = 0;
+      if (reduceMotion.matches) {
+        rotorSpeed = 0;
+        lastFrameTime = null;
+        return;
+      }
+      const seconds = lastFrameTime === null ? 0 : Math.min((timestamp - lastFrameTime) / 1000, 0.05);
+      lastFrameTime = timestamp;
+      rotorSpeed += (targetSpeed - rotorSpeed) * (1 - Math.exp(-seconds * 4));
+      rotorAngle = (rotorAngle + rotorSpeed * seconds) % 360;
+      rotor.setAttribute('transform', `rotate(${rotorAngle})`);
+      if (targetSpeed > 0 || rotorSpeed > 1) frameId = requestAnimationFrame(animateRotor);
+      else lastFrameTime = null;
+    }
+
+    function showMotorSpeed(speed) {
+      targetSpeed = speed;
+      if (!frameId && !reduceMotion.matches && (speed > 0 || rotorSpeed > 1)) {
+        frameId = requestAnimationFrame(animateRotor);
+      }
+    }
+
+    reduceMotion.addEventListener('change', () => showMotorSpeed(targetSpeed));
+    const message = document.getElementById('message');
+    let lastStatus = null;
+    let actionPending = false;
+    let polling = false;
+    let previousEvent = null;
+    const events = [];
+
+    function showMessage(text, isError = false) {
+      message.textContent = text || '';
+      message.classList.toggle('error', isError);
+    }
+
+    function render(status) {
+      renderScheme(status);
+      lastStatus = status;
+      connection.classList.toggle('online', status.connected);
+      connection.classList.toggle('offline', !status.connected);
+      connectionText.textContent = status.connected ? 'ПЛК подключён' : 'Нет связи';
+
+      const mode = status.fault ? 'fault' : ({ 10: 'star', 20: 'changeover', 30: 'delta' }[status.motorState] || 'stop');
+      stateCard.className = `state state-${mode}`;
+      stateLabel.textContent = status.fault ? 'АВАРИЯ' : status.stateName === 'STOP' ? 'СТОП' :
+        status.stateName === 'STAR' ? 'ЗВЕЗДА' :
+        status.stateName === 'CHANGEOVER' ? 'ПЕРЕКЛЮЧЕНИЕ' :
+        status.stateName === 'DELTA' ? 'ТРЕУГОЛЬНИК' : status.stateName;
+      stateValue.textContent = `MotorState: ${status.motorState}`;
+      const phase = status.fault ? 'Авария' : status.motorState === 20 ? 'Пауза переключения' : status.motorState === 30 ? 'Работа в треугольнике' : status.motorState === 10 ? 'Разгон в звезде' : status.motorState === 0 ? 'Остановлен' : `Состояние ${status.motorState}`;
+      const elapsed = Number.isFinite(status.elapsedMs) ? Math.max(0, Math.min(10000, status.elapsedMs)) : 0;
+      let speed = 0;
+      if (status.connected && status.kmMain && !status.fault) {
+        if (status.motorState === 10 && status.kmStar) speed = 55 + 245 * elapsed / 10000;
+        if (status.motorState === 20) speed = 300;
+        if (status.motorState === 30 && status.kmDelta) speed = 480;
+      }
+      showMotorSpeed(speed);
+      motorCaption.textContent = phase + ' · модель движения';
+      document.getElementById('phase').textContent = phase;
+      document.getElementById('timerText').textContent = status.motorState === 10 ? `Звезда: ${(elapsed / 1000).toFixed(1)} с из 10 с · осталось ${((10000 - elapsed) / 1000).toFixed(1)} с` : `Таймер звезды: ${(elapsed / 1000).toFixed(1)} с из 10 с`;
+      document.getElementById('timerProgress').value = elapsed;
+      for (const [id, value] of [['kmMain',status.kmMain],['kmStar',status.kmStar],['kmDelta',status.kmDelta]]) {
+        const element = document.getElementById(id);
+        element.textContent = value ? 'Включён' : 'Выключен';
+        element.style.color = value ? '#4ade80' : '#8ca0bc';
+      }
+      document.getElementById('fault').textContent = status.fault ? 'АВАРИЯ' : 'Нет';
+      document.getElementById('fault').style.color = status.fault ? '#fb7185' : '#4ade80';
+      const key = `${status.motorState}/${status.kmMain}/${status.kmStar}/${status.kmDelta}/${status.fault}`;
+      if (key !== previousEvent) {
+        events.unshift(`${new Date().toLocaleTimeString('ru-RU')} – ${phase}`);
+        events.splice(20);
+        document.getElementById('eventLog').replaceChildren(...events.map(text => { const row = document.createElement('div'); row.textContent = text; return row; }));
+        previousEvent = key;
+      }
+
+      const busy = actionPending || status.busy;
+      startButton.disabled = busy || !status.connected || status.motorState !== 0;
+      stopButton.disabled = busy || !status.connected || status.motorState === 0;
+      if (!busy && !message.classList.contains('error')) showMessage('Готово к управлению.');
+    }
+
+    function renderOffline(error) {
+      renderScheme(null);
+      lastStatus = null;
+      connection.classList.remove('online');
+      connection.classList.add('offline');
+      connectionText.textContent = 'Нет связи';
+      stateCard.className = 'state state-stop';
+      stateLabel.textContent = 'Нет данных';
+      stateValue.textContent = 'MotorState: –';
+      document.getElementById('phase').textContent = 'Нет связи с ПЛК';
+      showMotorSpeed(0);
+      motorCaption.textContent = 'Нет данных от ПЛК';
+      document.getElementById('timerText').textContent = 'Таймер звезды: –';
+      document.getElementById('timerProgress').value = 0;
+      for (const id of ['kmMain','kmStar','kmDelta','fault']) { const element = document.getElementById(id); element.textContent = '–'; element.style.color = '#8ca0bc'; }
+      previousEvent = null;
+      startButton.disabled = true;
+      stopButton.disabled = true;
+      showMessage(error || 'Не удалось получить состояние ПЛК.', true);
+    }
+
+    async function refreshStatus() {
+      if (polling || actionPending) return;
+      polling = true;
+      try {
+        const response = await fetch('/api/status', { cache: 'no-store' });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Нет связи с ПЛК.');
+        render(data);
+      } catch (error) {
+        renderOffline(error.message);
+      } finally {
+        polling = false;
+      }
+    }
+
+    async function sendCommand(command) {
+      if (actionPending) return;
+      actionPending = true;
+      startButton.disabled = true;
+      stopButton.disabled = true;
+      showMessage(command === 'start' ? 'Отправляем команду «Пуск»…' : 'Отправляем команду «Стоп»…');
+      try {
+        const response = await fetch(`/api/${command}`, { method: 'POST' });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Команда не выполнена.');
+        render(data);
+        showMessage(command === 'start' ? 'Двигатель запущен.' : 'Двигатель остановлен.');
+      } catch (error) {
+        showMessage(error.message, true);
+      } finally {
+        actionPending = false;
+        await refreshStatus();
+      }
+    }
+
+    startButton.addEventListener('click', () => sendCommand('start'));
+    stopButton.addEventListener('click', () => sendCommand('stop'));
+    const setupMessage = document.getElementById('setupMessage');
+    const plcHost = document.getElementById('plcHost');
+    fetch('/api/network').then(r => r.json()).then(data => {
+      document.getElementById('addresses').textContent = data.addresses.map(a => `${a.name}: ${a.address}`).join(' · ');
+      plcHost.value = data.plcHost;
+    }).catch(() => { setupMessage.textContent = 'Не удалось получить адреса компьютера.'; });
+    document.getElementById('scan').addEventListener('click', async function () {
+      this.disabled = true;
+      setupMessage.textContent = 'Ищем порт 102 и поочерёдно проверяем DB1. Это может занять несколько минут…';
+      try {
+        const response = await fetch('/api/scan', {method:'POST'});
+        if (!response.ok) throw new Error('Ошибка поиска');
+        const log = document.getElementById('scanLog');
+        log.textContent = '';
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '', data;
+        while (true) {
+          const part = await reader.read();
+          buffer += decoder.decode(part.value || new Uint8Array(), {stream: !part.done});
+          const lines = buffer.split('\n');
+          buffer = lines.pop();
+          for (const line of lines) {
+            if (!line) continue;
+            const event = JSON.parse(line);
+            if (event.message) { log.textContent += event.message + '\n'; log.scrollTop = log.scrollHeight; }
+            if (event.error) throw new Error(event.error);
+            if (event.done) data = event;
+          }
+          if (part.done) break;
+        }
+        if (!data) throw new Error('Поиск завершился без результата.');
+        const container = document.getElementById('candidates');
+        container.replaceChildren();
+        for (const item of data.matches) {
+          const button = document.createElement('button');
+          button.type = 'button'; button.textContent = item.address;
+          button.style.cssText = 'display:block;width:100%;margin-top:8px;background:#334155';
+          button.onclick = () => { plcHost.value = item.address; };
+          container.append(button);
+        }
+        if (data.matches.length === 1) {
+          plcHost.value = data.matches[0].address;
+          setupMessage.textContent = `Найден один адрес с доступным DB1: ${plcHost.value}. Проверяем и сохраняем…`;
+          log.textContent += `Выбран единственный подходящий адрес: ${plcHost.value}.\n`;
+          document.getElementById('saveHost').click();
+        } else if (data.matches.length > 1) {
+          setupMessage.textContent = `Найдено подходящих адресов: ${data.matches.length}. Сверьте IP с настройками NetToPLCSim и выберите его.`;
+          log.textContent += 'Найдено несколько подходящих адресов. Требуется выбор.\n';
+        } else {
+          setupMessage.textContent = `Проверено адресов с портом 102: ${data.found.length}. Теги DB1 не найдены.`;
+        }
+      } catch (error) { setupMessage.textContent = error.message; }
+      finally { this.disabled = false; }
+    });
+    document.getElementById('saveHost').addEventListener('click', async function () {
+      this.disabled = true;
+      setupMessage.textContent = 'Подключаемся к выбранному адресу и читаем DB1 без записи команд…';
+      try {
+        const response = await fetch('/api/configure', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({host:plcHost.value.trim()})});
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error);
+        setupMessage.textContent = `Сохранено. MotorState=${data.values.MotorState}, CmdStart=${data.values.CmdStart}, CmdStop=${data.values.CmdStop}. ${data.connected ? 'Панель подключена.' : 'Не удалось подключить панель; проверьте связь.'}`;
+      } catch (error) { setupMessage.textContent = `Ошибка: ${error.message}`; }
+      finally { this.disabled = false; }
+    });
+    refreshStatus();
+    setInterval(refreshStatus, 500);
+  </script>
+</body>
+</html>

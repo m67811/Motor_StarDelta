@@ -1,0 +1,12 @@
+﻿Name	Type	Offset	Address	nodes7	Start value	Comment	Web
+CmdStart	Bool	0.0	DB1.DBX0.0	DB1,X0.0	false	Команда пуска	Чтение / импульс записи
+CmdStop	Bool	0.1	DB1.DBX0.1	DB1,X0.1	false	Команда останова	Чтение / импульс записи
+CmdReset	Bool	0.2	DB1.DBX0.2	DB1,X0.2	false	Сброс ошибки	Только HMI / Watch
+SimOverload	Bool	0.3	DB1.DBX0.3	DB1,X0.3	false	Имитация перегрузки	Только HMI / Watch
+MotorState	USInt	1.0	DB1.DBB1	DB1,BYTE1	0	0 / 10 / 20 / 30 / 90	Чтение
+KM_Main	Bool	2.0	DB1.DBX2.0	DB1,X2.0	false	Главный контактор KM1	Чтение
+KM_Star	Bool	2.1	DB1.DBX2.1	DB1,X2.1	false	Контактор звезды KM2	Чтение
+KM_Delta	Bool	2.2	DB1.DBX2.2	DB1,X2.2	false	Контактор треугольника KM3	Чтение
+FaultActive	Bool	2.3	DB1.DBX2.3	DB1,X2.3	false	Защёлка аварии	Чтение
+TimerElapsed_ms	DInt	4.0	DB1.DBD4	DB1,DI4	0	Прошедшее время звезды, мс	Чтение
+AlarmWord	Word	8.0	DB1.DBW8	DB1,WORD8	W#16#0000	Слово сообщений WinCC	Только HMI / Watch
